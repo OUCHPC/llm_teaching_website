@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Head Attention — GPT-2 组件详解</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800;900&family=Noto+Sans+SC:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <style>
+        :root { --bg:#0a0e1a;--primary:#38bdf8;--secondary:#818cf8;--accent:#f472b6;--success:#10b981;--warning:#f59e0b;--danger:#ef4444;--text:#e2e8f0;--text-muted:#94a3b8;--glass:rgba(255,255,255,0.03);--glass-border:rgba(255,255,255,0.08); }
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Noto Sans SC','Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.8;}
+        .container{max-width:880px;margin:0 auto;padding:40px 30px 80px;}
+        .back{position:fixed;top:20px;left:20px;z-index:100;background:rgba(10,14,26,0.8);backdrop-filter:blur(20px);border:1px solid var(--glass-border);border-radius:12px;padding:8px 18px;color:var(--primary);text-decoration:none;font-weight:600;font-size:0.9rem;transition:all 0.3s;}
+        .back:hover{background:rgba(56,189,248,0.1);}
+        h1{font-size:2.5rem;font-weight:900;background:linear-gradient(135deg,var(--accent),var(--secondary));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px;}
+        h2{font-size:1.6rem;font-weight:800;margin-top:50px;margin-bottom:16px;color:var(--accent);border-bottom:2px solid var(--glass-border);padding-bottom:8px;}
+        h3{font-size:1.2rem;font-weight:700;margin-top:30px;margin-bottom:10px;color:var(--secondary);}
+        p{margin-bottom:14px;font-size:1.05rem;}
+        .subtitle{color:var(--text-muted);font-size:1.05rem;margin-bottom:40px;}
+        .card{background:var(--glass);border:1px solid var(--glass-border);border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 10px 40px rgba(0,0,0,0.3);}
+        .card-p{border-left:4px solid var(--accent);}
+        .card-s{border-left:4px solid var(--success);}
+        .card-w{border-left:4px solid var(--warning);}
+        .card-d{border-left:4px solid var(--danger);}
+        .formula{background:rgba(0,0,0,0.4);border-radius:12px;padding:18px;margin:14px 0;text-align:center;border:1px solid rgba(244,114,182,0.15);}
+        .code{background:rgba(0,0,0,0.5);border-radius:10px;padding:14px;margin:12px 0;font-family:'Courier New',monospace;font-size:0.9rem;color:#a5f3fc;overflow-x:auto;white-space:pre;line-height:1.5;border:1px solid rgba(56,189,248,0.12);}
+        .analogy{background:linear-gradient(135deg,rgba(244,114,182,0.05),rgba(129,140,248,0.05));border:1px solid rgba(244,114,182,0.2);border-radius:12px;padding:14px 18px;margin:14px 0;}
+        .analogy::before{content:'💡 类比：';font-weight:800;color:var(--accent);}
+        .hl{color:var(--primary);font-weight:700;} .hl-p{color:var(--accent);font-weight:700;} .hl-g{color:var(--success);font-weight:700;} .hl-y{color:var(--warning);font-weight:700;}
+        table{width:100%;border-collapse:collapse;margin:14px 0;font-size:0.95rem;}
+        th{background:rgba(244,114,182,0.1);color:var(--accent);padding:10px;text-align:left;border:1px solid var(--glass-border);}
+        td{padding:10px;border:1px solid var(--glass-border);}
+        hr{border:none;border-top:1px solid var(--glass-border);margin:35px 0;}
+        .flow{display:flex;flex-direction:column;align-items:center;gap:4px;margin:16px 0;}
+        .fb{padding:10px 22px;border-radius:10px;font-weight:600;border:1px solid;text-align:center;min-width:200px;}
+        .fa{color:rgba(255,255,255,0.2);font-size:1rem;}
+        .fb-b{background:rgba(56,189,248,0.1);border-color:rgba(56,189,248,0.3);color:var(--primary);}
+        .fb-g{background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:var(--success);}
+        .fb-y{background:rgba(245,158,11,0.1);border-color:rgba(245,158,11,0.3);color:var(--warning);}
+        .fb-p{background:rgba(244,114,182,0.1);border-color:rgba(244,114,182,0.3);color:var(--accent);}
+        .fb-v{background:rgba(129,140,248,0.1);border-color:rgba(129,140,248,0.3);color:var(--secondary);}
+        .step{display:flex;gap:14px;margin:16px 0;align-items:flex-start;}
+        .step-n{min-width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--secondary));display:flex;align-items:center;justify-content:center;font-weight:900;color:white;}
+        .mask-g{display:inline-grid;gap:2px;margin:10px 0;}
+        .mc{width:48px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:4px;font-weight:bold;font-size:0.85rem;}
+        .mc-ok{background:rgba(16,185,129,0.2);color:var(--success);}
+        .mc-no{background:rgba(239,68,68,0.12);color:rgba(239,68,68,0.35);}
+        .mc-h{font-weight:700;color:var(--accent);background:none !important;}
+    </style>
+</head>
+<body>
+    <a href="javascript:void(0)" class="back" onclick="window.close(); window.location.href='presentation.html';">← 返回架构图</a>
+    <div class="container">
+        <h1>🔍 Multi-Head Causal Attention</h1>
+        <div class="subtitle">GPT-2 最核心的模块 — 让每个词"看见"上文中的所有词</div>
+
+        <!-- Section 1: QKV -->
+        <h2>一、Q、K、V 是什么？</h2>
+        <p>每个输入词经过三个独立的线性变换，生成三个向量：</p>
+
+        <table>
+            <tr><th>名称</th><th>角色</th><th>一句话解释</th></tr>
+            <tr><td><span class="hl-p">Q (Query)</span></td><td>提问者</td><td>"我需要什么信息？"</td></tr>
+            <tr><td><span class="hl">K (Key)</span></td><td>索引标签</td><td>"我能提供什么信息？"</td></tr>
+            <tr><td><span class="hl-g">V (Value)</span></td><td>实际内容</td><td>"这是我的信息本身"</td></tr>
+        </table>
+
+        <div class="analogy">就像在搜索引擎中：Q 是你输入的搜索词，K 是所有网页的标题，V 是网页的内容。搜索引擎用你的搜索词和标题算匹配度，匹配度高的网页内容会排在前面。</div>
+
+        <div class="formula"><span id="f-qkv"></span></div>
+
+        <div class="code"># PyTorch 实现：三个线性投影
+W_q = nn.Linear(768, 768, bias=False)
+W_k = nn.Linear(768, 768, bias=False)
+W_v = nn.Linear(768, 768, bias=False)
+
+Q = W_q(x)   # (seq_len, 768)
+K = W_k(x)   # (seq_len, 768)
+V = W_v(x)   # (seq_len, 768)</div>
+
+        <hr>
+
+        <!-- Section 2: Attention Score -->
+        <h2>二、注意力计算四步走</h2>
+
+        <div class="step">
+            <div class="step-n">1</div>
+            <div style="flex:1;">
+                <b>点积打分：</b>Q 和 K<sup>T</sup> 做矩阵相乘，算出"每个词对其他词的关注度"。
+                <div class="formula"><span id="f-score"></span></div>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-n">2</div>
+            <div style="flex:1;">
+                <b>缩放（Scale）：</b>除以 √d<sub>k</sub>（= √64 = 8）。不缩放的话，点积值太大，softmax 会变成"one-hot"（全是0和1），梯度消失。
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-n">3</div>
+            <div style="flex:1;">
+                <b>因果掩码（Causal Mask）：</b>GPT 只能看过去，不能看未来。将右上三角（未来位置）设为 -∞，softmax 后变成 0。
+                <div style="display:flex;gap:30px;align-items:center;margin-top:10px;flex-wrap:wrap;">
+                    <div>
+                        <div style="font-size:0.85rem;color:var(--text-muted);margin-bottom:6px;text-align:center;">因果掩码矩阵</div>
+                        <div class="mask-g" style="grid-template-columns:repeat(5,48px);">
+                            <div class="mc mc-h"></div><div class="mc mc-h">w₁</div><div class="mc mc-h">w₂</div><div class="mc mc-h">w₃</div><div class="mc mc-h">w₄</div>
+                            <div class="mc mc-h">w₁</div><div class="mc mc-ok">✓</div><div class="mc mc-no">-∞</div><div class="mc mc-no">-∞</div><div class="mc mc-no">-∞</div>
+                            <div class="mc mc-h">w₂</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div><div class="mc mc-no">-∞</div><div class="mc mc-no">-∞</div>
+                            <div class="mc mc-h">w₃</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div><div class="mc mc-no">-∞</div>
+                            <div class="mc mc-h">w₄</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div><div class="mc mc-ok">✓</div>
+                        </div>
+                    </div>
+                    <div style="font-size:0.9rem;color:var(--text-muted);line-height:1.7;">
+                        <span class="hl-g">✓</span> = 可以关注<br>
+                        <span style="color:var(--danger);">-∞</span> = 被掩盖(softmax后=0)
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="step">
+            <div class="step-n">4</div>
+            <div style="flex:1;">
+                <b>Softmax + 加权求和：</b>对每一行做 softmax（变成概率），再用概率对 V 加权求和。
+                <div class="formula"><span id="f-attn"></span></div>
+            </div>
+        </div>
+
+        <hr>
+
+        <!-- Section 3: Multi Head -->
+        <h2>三、为什么要"多头"？</h2>
+        <p>一个注意力头只能学习一种关注模式。多头注意力把 768 维拆成 <span class="hl">12 个头</span>，每个头 64 维，并行学习不同的关注模式：</p>
+
+        <table>
+            <tr><th>头编号</th><th>可能学到的模式</th></tr>
+            <tr><td>Head 1</td><td>关注紧邻的前一词（语法搭配）</td></tr>
+            <tr><td>Head 2</td><td>关注主语（谁在做动作？）</td></tr>
+            <tr><td>Head 5</td><td>关注同义词和近义词</td></tr>
+            <tr><td>Head 8</td><td>关注距离最远的上下文</td></tr>
+        </table>
+
+        <div class="code"># 多头拆分
+d_model = 768
+n_heads = 12
+d_head = d_model // n_heads   # 64
+
+# 把 (seq, 768) 重塑为 (seq, 12, 64)
+Q = Q.view(seq_len, n_heads, d_head)   # 每个头有自己的 Q
+K = K.view(seq_len, n_heads, d_head)   # 每个头有自己的 K
+V = V.view(seq_len, n_heads, d_head)   # 每个头有自己的 V
+
+# 12 个头并行计算注意力，然后拼接
+# concat → (seq, 768) → 再经过一个线性层 W_o</div>
+
+        <div class="flow">
+            <div class="fb fb-b" style="min-width:280px;">输入 (seq_len, 768)</div>
+            <div class="fa">▼</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center;">
+                <div class="fb fb-p" style="min-width:auto;padding:8px 12px;font-size:0.8rem;">Head 1<br>64d</div>
+                <div class="fb fb-p" style="min-width:auto;padding:8px 12px;font-size:0.8rem;">Head 2<br>64d</div>
+                <div style="color:var(--text-muted);align-self:center;">…</div>
+                <div class="fb fb-p" style="min-width:auto;padding:8px 12px;font-size:0.8rem;">Head 12<br>64d</div>
+            </div>
+            <div class="fa">▼ Concat</div>
+            <div class="fb fb-v" style="min-width:280px;">Concat → W_o → (seq_len, 768)</div>
+        </div>
+
+        <div class="card card-p">
+            <p style="margin:0;"><b style="color:var(--accent);">核心公式：</b></p>
+            <div class="formula"><span id="f-mha"></span></div>
+        </div>
+
+        <hr>
+
+        <h2>四、Dropout（正则化）</h2>
+        <p>GPT-2 在注意力权重上加了 Dropout（训练时随机丢弃一些注意力连接，迫使模型不要过度依赖某些固定模式），提高泛化能力。</p>
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            katex.render('Q = XW_Q, \\quad K = XW_K, \\quad V = XW_V', document.getElementById('f-qkv'), {displayMode:true});
+            katex.render('\\text{scores} = \\frac{QK^T}{\\sqrt{d_k}}', document.getElementById('f-score'), {displayMode:true});
+            katex.render('\\text{Attention}(Q,K,V) = \\text{softmax}\\!\\left(\\frac{QK^T}{\\sqrt{d_k}} + \\text{Mask}\\right) V', document.getElementById('f-attn'), {displayMode:true});
+            katex.render('\\text{MultiHead} = \\text{Concat}(\\text{head}_1, \\dots, \\text{head}_{12}) \\cdot W_O', document.getElementById('f-mha'), {displayMode:true});
+        });
+    </script>
+</body>
+</html>

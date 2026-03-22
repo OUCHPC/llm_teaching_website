@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feed-Forward Network — GPT-2 组件详解</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800;900&family=Noto+Sans+SC:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <style>
+        :root { --bg:#0a0e1a;--primary:#38bdf8;--secondary:#818cf8;--accent:#f472b6;--success:#10b981;--warning:#f59e0b;--text:#e2e8f0;--text-muted:#94a3b8;--glass:rgba(255,255,255,0.03);--glass-border:rgba(255,255,255,0.08); }
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Noto Sans SC','Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.8;}
+        .container{max-width:880px;margin:0 auto;padding:40px 30px 80px;}
+        .back{position:fixed;top:20px;left:20px;z-index:100;background:rgba(10,14,26,0.8);backdrop-filter:blur(20px);border:1px solid var(--glass-border);border-radius:12px;padding:8px 18px;color:var(--primary);text-decoration:none;font-weight:600;font-size:0.9rem;transition:all 0.3s;}
+        .back:hover{background:rgba(56,189,248,0.1);}
+        h1{font-size:2.5rem;font-weight:900;background:linear-gradient(135deg,var(--warning),#fb923c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px;}
+        h2{font-size:1.6rem;font-weight:800;margin-top:50px;margin-bottom:16px;color:var(--warning);border-bottom:2px solid var(--glass-border);padding-bottom:8px;}
+        h3{font-size:1.2rem;font-weight:700;margin-top:30px;margin-bottom:10px;color:var(--secondary);}
+        p{margin-bottom:14px;font-size:1.05rem;}
+        .subtitle{color:var(--text-muted);font-size:1.05rem;margin-bottom:40px;}
+        .card{background:var(--glass);border:1px solid var(--glass-border);border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 10px 40px rgba(0,0,0,0.3);}
+        .card-p{border-left:4px solid var(--primary);}
+        .card-w{border-left:4px solid var(--warning);}
+        .card-s{border-left:4px solid var(--success);}
+        .formula{background:rgba(0,0,0,0.4);border-radius:12px;padding:18px;margin:14px 0;text-align:center;border:1px solid rgba(245,158,11,0.15);}
+        .code{background:rgba(0,0,0,0.5);border-radius:10px;padding:14px;margin:12px 0;font-family:'Courier New',monospace;font-size:0.9rem;color:#a5f3fc;overflow-x:auto;white-space:pre;line-height:1.5;border:1px solid rgba(56,189,248,0.12);}
+        .analogy{background:linear-gradient(135deg,rgba(244,114,182,0.05),rgba(129,140,248,0.05));border:1px solid rgba(244,114,182,0.2);border-radius:12px;padding:14px 18px;margin:14px 0;}
+        .analogy::before{content:'💡 类比：';font-weight:800;color:var(--accent);}
+        .hl{color:var(--primary);font-weight:700;} .hl-y{color:var(--warning);font-weight:700;} .hl-g{color:var(--success);font-weight:700;}
+        hr{border:none;border-top:1px solid var(--glass-border);margin:35px 0;}
+        .flow{display:flex;flex-direction:column;align-items:center;gap:4px;margin:16px 0;}
+        .fb{padding:10px 22px;border-radius:10px;font-weight:600;border:1px solid;text-align:center;min-width:280px;}
+        .fa{color:rgba(255,255,255,0.2);font-size:1rem;}
+        .fb-b{background:rgba(56,189,248,0.1);border-color:rgba(56,189,248,0.3);color:var(--primary);}
+        .fb-y{background:rgba(245,158,11,0.1);border-color:rgba(245,158,11,0.3);color:var(--warning);}
+        .fb-p{background:rgba(244,114,182,0.1);border-color:rgba(244,114,182,0.3);color:var(--accent);}
+        .fb-g{background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:var(--success);}
+        /* GELU chart */
+        .gelu-canvas{width:100%;max-width:500px;height:250px;margin:10px auto;display:block;}
+    </style>
+</head>
+<body>
+    <a href="javascript:void(0)" class="back" onclick="window.close(); window.location.href='presentation.html';">← 返回架构图</a>
+    <div class="container">
+        <h1>🧠 Feed-Forward Network (FFN)</h1>
+        <div class="subtitle">注意力之后的"独立思考时间" — 对每个位置独立做非线性变换</div>
+
+        <h2>一、FFN 的作用</h2>
+        <p>注意力机制让词语"互相交流"后，FFN 对<b>每个位置独立地</b>做进一步处理。它不会让词之间再交流——而是各自"消化"注意力阶段收到的信息。</p>
+
+        <div class="analogy">班会上（注意力层）大家讨论完后，每个人回到座位上（FFN），独立整理笔记、形成自己的理解。这个"独自思考"就是 FFN。</div>
+
+        <hr>
+
+        <h2>二、结构：扩展 → 激活 → 压缩</h2>
+        <p>FFN 的结构非常简单——两个线性层夹一个激活函数：</p>
+
+        <div class="formula"><span id="f-ffn"></span></div>
+
+        <div class="flow">
+            <div class="fb fb-b">输入 x (768 维)</div>
+            <div class="fa">▼</div>
+            <div class="fb fb-y" style="font-size:1.1rem;"><b>W₁ × x + b₁</b><br>768 → 3072 维<br><small>扩展 4 倍</small></div>
+            <div class="fa">▼</div>
+            <div class="fb fb-p"><b>GELU 激活函数</b><br>引入非线性</div>
+            <div class="fa">▼</div>
+            <div class="fb fb-y" style="font-size:1.1rem;"><b>W₂ × x + b₂</b><br>3072 → 768 维<br><small>压缩回原维度</small></div>
+            <div class="fa">▼</div>
+            <div class="fb fb-b">输出 (768 维)</div>
+        </div>
+
+        <div class="code"># PyTorch 实现
+class FeedForward(nn.Module):
+    def __init__(self, d_model=768):
+        super().__init__()
+        self.fc1 = nn.Linear(768, 3072)    # 扩展 4 倍
+        self.gelu = nn.GELU()              # 激活函数
+        self.fc2 = nn.Linear(3072, 768)    # 压缩回来
+
+    def forward(self, x):
+        x = self.fc1(x)     # (seq, 768) → (seq, 3072)
+        x = self.gelu(x)    # 非线性变换
+        x = self.fc2(x)     # (seq, 3072) → (seq, 768)
+        return x</div>
+
+        <hr>
+
+        <h2>三、为什么要先扩大再压缩？</h2>
+        <div class="card card-w">
+            <p>768 维的空间可能不够表达"注意力阶段获得的复杂信息"。通过把维度扩展到 3072（4 倍），模型可以在<b>更高维度</b>（更大的"画布"）上进行更复杂的特征组合和提取。然后用第二个线性层把精华"压缩"回 768 维。</p>
+            <p style="margin-bottom:0;">类比：画草稿时用 A0 大纸随意发挥创意，最终把精华总结到 A4 纸上。</p>
+        </div>
+
+        <hr>
+
+        <h2>四、GELU 激活函数</h2>
+        <p>GELU（Gaussian Error Linear Unit）是 GPT-2 使用的激活函数。与 ReLU 不同，GELU 不是"一刀切"地把负值设为 0，而是<span class="hl-y">平滑地压制负值</span>：</p>
+
+        <div class="formula"><span id="f-gelu"></span></div>
+
+        <canvas id="geluChart" class="gelu-canvas"></canvas>
+
+        <div class="card card-s">
+            <p style="margin:0;"><b style="color:var(--success);">GELU vs ReLU：</b>ReLU 在 x=0 处有不可导的"断崖"，GELU 完全平滑。这使得梯度更稳定，训练更高效。GELU 让小的负值仍然有微小的输出，保留了一些信息而不是完全丢弃。</p>
+        </div>
+
+        <hr>
+
+        <h2>五、参数量</h2>
+        <p>FFN 是 Transformer Block 中<span class="hl-y">参数最多</span>的部分：</p>
+        <div class="card card-p">
+            <p><b>W₁</b>: 768 × 3072 = <b>2,359,296</b> 参数<br>
+            <b>b₁</b>: 3072 参数<br>
+            <b>W₂</b>: 3072 × 768 = <b>2,359,296</b> 参数<br>
+            <b>b₂</b>: 768 参数</p>
+            <p style="margin-bottom:0;font-weight:800;color:var(--warning);">单层 FFN 总计 ≈ 4.72M 参数（占整个 Block 的 ~2/3！）</p>
+        </div>
+
+    </div>
+
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            katex.render('\\text{FFN}(x) = \\text{GELU}(xW_1 + b_1)W_2 + b_2', document.getElementById('f-ffn'), {displayMode:true});
+            katex.render('\\text{GELU}(x) = x \\cdot \\Phi(x) \\approx 0.5x\\left(1 + \\tanh\\!\\left[\\sqrt{\\frac{2}{\\pi}} (x + 0.044715x^3)\\right]\\right)', document.getElementById('f-gelu'), {displayMode:true});
+
+            // Draw GELU chart
+            const canvas = document.getElementById('geluChart');
+            const ctx = canvas.getContext('2d');
+            canvas.width = 500; canvas.height = 250;
+
+            const w=canvas.width, h=canvas.height, cx=w/2, cy=h*0.6;
+            const sx=40, sy=40;
+
+            // Grid
+            ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth=1;
+            for(let x=-6;x<=6;x++){ctx.beginPath();ctx.moveTo(cx+x*sx,0);ctx.lineTo(cx+x*sx,h);ctx.stroke();}
+            for(let y=-3;y<=3;y++){ctx.beginPath();ctx.moveTo(0,cy-y*sy);ctx.lineTo(w,cy-y*sy);ctx.stroke();}
+
+            // Axes
+            ctx.strokeStyle='rgba(255,255,255,0.2)'; ctx.lineWidth=2;
+            ctx.beginPath();ctx.moveTo(0,cy);ctx.lineTo(w,cy);ctx.stroke();
+            ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx,h);ctx.stroke();
+
+            function gelu(x){return 0.5*x*(1+Math.tanh(Math.sqrt(2/Math.PI)*(x+0.044715*x*x*x)));}
+            function relu(x){return Math.max(0,x);}
+
+            // ReLU
+            ctx.strokeStyle='rgba(148,163,184,0.4)'; ctx.lineWidth=1.5; ctx.setLineDash([5,5]);
+            ctx.beginPath();
+            for(let px=0;px<w;px++){const x=(px-cx)/sx; const y=relu(x); const py=cy-y*sy; if(px===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+            ctx.stroke(); ctx.setLineDash([]);
+
+            // GELU
+            ctx.strokeStyle='#f59e0b'; ctx.lineWidth=3;
+            ctx.beginPath();
+            for(let px=0;px<w;px++){const x=(px-cx)/sx; const y=gelu(x); const py=cy-y*sy; if(px===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);}
+            ctx.stroke();
+
+            // Labels
+            ctx.fillStyle='#f59e0b'; ctx.font='bold 13px Inter'; ctx.fillText('GELU', w-55, cy-3*sy+15);
+            ctx.fillStyle='rgba(148,163,184,0.5)'; ctx.fillText('ReLU', w-55, cy-3*sy+32);
+        });
+    </script>
+</body>
+</html>

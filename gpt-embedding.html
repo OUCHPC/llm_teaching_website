@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Token & Positional Embedding — GPT-2 组件详解</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800;900&family=Noto+Sans+SC:wght@300;400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <style>
+        :root { --bg:#0a0e1a;--primary:#38bdf8;--secondary:#818cf8;--accent:#f472b6;--success:#10b981;--warning:#f59e0b;--text:#e2e8f0;--text-muted:#94a3b8;--glass:rgba(255,255,255,0.03);--glass-border:rgba(255,255,255,0.08); }
+        *{margin:0;padding:0;box-sizing:border-box;}
+        body{font-family:'Noto Sans SC','Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.8;}
+        .container{max-width:880px;margin:0 auto;padding:40px 30px 80px;}
+        .back{position:fixed;top:20px;left:20px;z-index:100;background:rgba(10,14,26,0.8);backdrop-filter:blur(20px);border:1px solid var(--glass-border);border-radius:12px;padding:8px 18px;color:var(--primary);text-decoration:none;font-weight:600;font-size:0.9rem;transition:all 0.3s;}
+        .back:hover{background:rgba(56,189,248,0.1);}
+        h1{font-size:2.5rem;font-weight:900;background:linear-gradient(135deg,var(--success),var(--primary));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px;}
+        h2{font-size:1.6rem;font-weight:800;margin-top:50px;margin-bottom:16px;color:var(--primary);border-bottom:2px solid var(--glass-border);padding-bottom:8px;}
+        h3{font-size:1.2rem;font-weight:700;margin-top:30px;margin-bottom:10px;color:var(--secondary);}
+        p{margin-bottom:14px;font-size:1.05rem;}
+        .subtitle{color:var(--text-muted);font-size:1.05rem;margin-bottom:40px;}
+        .card{background:var(--glass);border:1px solid var(--glass-border);border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 10px 40px rgba(0,0,0,0.3);}
+        .card-p{border-left:4px solid var(--primary);}
+        .card-s{border-left:4px solid var(--success);}
+        .card-w{border-left:4px solid var(--warning);}
+        .formula{background:rgba(0,0,0,0.4);border-radius:12px;padding:18px;margin:14px 0;text-align:center;border:1px solid rgba(56,189,248,0.15);}
+        .code{background:rgba(0,0,0,0.5);border-radius:10px;padding:14px;margin:12px 0;font-family:'Courier New',monospace;font-size:0.9rem;color:#a5f3fc;overflow-x:auto;white-space:pre;line-height:1.5;border:1px solid rgba(56,189,248,0.12);}
+        .analogy{background:linear-gradient(135deg,rgba(244,114,182,0.05),rgba(129,140,248,0.05));border:1px solid rgba(244,114,182,0.2);border-radius:12px;padding:14px 18px;margin:14px 0;}
+        .analogy::before{content:'💡 类比：';font-weight:800;color:var(--accent);}
+        .img-c{text-align:center;margin:20px 0;}
+        .img-c img{max-width:100%;border-radius:12px;border:1px solid var(--glass-border);}
+        .hl{color:var(--primary);font-weight:700;} .hl-p{color:var(--accent);font-weight:700;} .hl-g{color:var(--success);font-weight:700;}
+        table{width:100%;border-collapse:collapse;margin:14px 0;font-size:0.95rem;}
+        th{background:rgba(56,189,248,0.1);color:var(--primary);padding:10px;text-align:left;border:1px solid var(--glass-border);}
+        td{padding:10px;border:1px solid var(--glass-border);}
+        hr{border:none;border-top:1px solid var(--glass-border);margin:35px 0;}
+        .flow{display:flex;flex-direction:column;align-items:center;gap:4px;margin:16px 0;}
+        .fb{padding:10px 22px;border-radius:10px;font-weight:600;border:1px solid;text-align:center;min-width:200px;}
+        .fa{color:rgba(255,255,255,0.2);font-size:1rem;}
+        .fb-b{background:rgba(56,189,248,0.1);border-color:rgba(56,189,248,0.3);color:var(--primary);}
+        .fb-g{background:rgba(16,185,129,0.1);border-color:rgba(16,185,129,0.3);color:var(--success);}
+        .fb-y{background:rgba(245,158,11,0.1);border-color:rgba(245,158,11,0.3);color:var(--warning);}
+        .fb-p{background:rgba(244,114,182,0.1);border-color:rgba(244,114,182,0.3);color:var(--accent);}
+    </style>
+</head>
+<body>
+    <a href="javascript:void(0)" class="back" onclick="window.close(); window.location.href='presentation.html';">← 返回架构图</a>
+    <div class="container">
+        <h1>📥 Token & Positional Embedding</h1>
+        <div class="subtitle">GPT-2 的第一步：把文本转为模型能理解的数字向量</div>
+
+        <h2>一、Token Embedding（词嵌入）</h2>
+        <p>模型不认识文字，只认识数字。Token Embedding 就是一张巨大的"查找表"（Lookup Table），为每个词分配一个独一无二的高维向量。</p>
+
+        <div class="analogy">每个词就像图书馆的一本书，Token Embedding 是一个巨大的卡片目录：给定书号（token ID），立刻找到它的描述卡片（768 维向量）。</div>
+
+        <table>
+            <tr><th>参数</th><th>GPT-2 值</th><th>含义</th></tr>
+            <tr><td>词汇表大小</td><td>50,257</td><td>模型能认识的所有"词"的数量</td></tr>
+            <tr><td>嵌入维度</td><td>768</td><td>每个词对应一个 768 维的向量</td></tr>
+            <tr><td>参数量</td><td>~38.6M</td><td>50,257 × 768 个可学习参数</td></tr>
+        </table>
+
+        <div class="code"># PyTorch 实现
+token_embedding = nn.Embedding(50257, 768)
+
+# "Hello" 的 token ID = 15496
+x = token_embedding(torch.tensor([15496]))
+# x.shape = (1, 768)  → 一个 768 维的向量！</div>
+
+        <hr>
+
+        <h2>二、Positional Encoding（位置编码）</h2>
+        <p>注意力机制是"无序的"——它不知道词的前后顺序。但"猫吃鱼"和"鱼吃猫"完全不同！所以我们需要<span class="hl">手动注入位置信息</span>。</p>
+
+        <p>GPT-2 使用<b>可学习的位置嵌入</b>（Learned Positional Embedding），和 Token Embedding 一样，也是一张查找表：</p>
+
+        <table>
+            <tr><th>参数</th><th>GPT-2 值</th><th>含义</th></tr>
+            <tr><td>最大上下文长度</td><td>1,024</td><td>模型最多能看 1024 个 token</td></tr>
+            <tr><td>嵌入维度</td><td>768</td><td>每个位置对应一个 768 维向量</td></tr>
+            <tr><td>参数量</td><td>~786K</td><td>1024 × 768 个可学习参数</td></tr>
+        </table>
+
+        <div class="code"># PyTorch 实现
+pos_embedding = nn.Embedding(1024, 768)
+
+# 位置 0, 1, 2, 3 的编码
+positions = torch.arange(4)   # [0, 1, 2, 3]
+pos_vec = pos_embedding(positions)
+# pos_vec.shape = (4, 768)</div>
+
+        <hr>
+
+        <h2>三、最终输入 = Token + Position</h2>
+        <p>把两个向量<span class="hl-g">逐元素相加</span>就得到了 Transformer 的输入：</p>
+
+        <div class="formula"><span id="f-embed"></span></div>
+
+        <div class="flow">
+            <div class="fb fb-b">输入 Token IDs: [15496, 11, 995, 0]</div>
+            <div class="fa">▼</div>
+            <div style="display:flex; gap:10px;">
+                <div class="fb fb-g">Token Embedding<br>(50257 × 768)</div>
+                <div style="color:rgba(255,255,255,0.3); align-self:center; font-size:1.5rem;">+</div>
+                <div class="fb fb-p">Position Embedding<br>(1024 × 768)</div>
+            </div>
+            <div class="fa">▼</div>
+            <div class="fb fb-b" style="font-weight:900;">输出：(seq_len, 768) 矩阵<br>→ 送入 Transformer Block</div>
+        </div>
+
+        <div class="card card-s">
+            <p style="margin:0;"><b style="color:var(--success)">关键理解：</b>Token Embedding 回答"这是什么词？"，Position Embedding 回答"这个词在第几位？"。两者相加，模型就同时知道了<b>是什么</b>和<b>在哪里</b>。</p>
+        </div>
+
+    </div>
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            katex.render('\\mathbf{x}_i = \\text{TokenEmbed}(\\text{token}_i) + \\text{PosEmbed}(i)', document.getElementById('f-embed'), {displayMode:true});
+        });
+    </script>
+</body>
+</html>

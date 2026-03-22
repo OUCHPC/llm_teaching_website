@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Transformer 原理详解 — 交互式动画</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800;900&family=Noto+Sans+SC:wght@300;400;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+<style>
+:root{--bg:#0a0e1a;--primary:#38bdf8;--secondary:#818cf8;--accent:#f472b6;--success:#10b981;--danger:#ef4444;--warning:#f59e0b;--text:#e2e8f0;--muted:#94a3b8;--glass:rgba(255,255,255,.03);--gborder:rgba(255,255,255,.08)}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Noto Sans SC','Inter',sans-serif;background:var(--bg);color:var(--text);line-height:1.8}
+.container{max-width:920px;margin:0 auto;padding:40px 30px 80px}
+.back{position:fixed;top:20px;left:20px;z-index:100;background:rgba(10,14,26,.8);backdrop-filter:blur(20px);border:1px solid var(--gborder);border-radius:12px;padding:8px 18px;color:var(--primary);text-decoration:none;font-weight:600;font-size:.9rem;transition:.3s}
+.back:hover{background:rgba(56,189,248,.1)}
+h1{font-size:2.8rem;font-weight:900;text-align:center;background:linear-gradient(135deg,var(--primary),var(--secondary),var(--accent));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:8px}
+h2{font-size:1.8rem;font-weight:800;margin-top:55px;margin-bottom:18px;padding-bottom:8px;border-bottom:2px solid var(--gborder);color:var(--primary)}
+h3{font-size:1.3rem;font-weight:700;margin-top:30px;margin-bottom:10px;color:var(--secondary)}
+p{margin-bottom:14px;font-size:1.05rem}
+.sub{text-align:center;color:var(--muted);font-size:1.05rem;margin-bottom:40px}
+.card{background:var(--glass);border:1px solid var(--gborder);border-radius:16px;padding:22px;margin:18px 0;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.card-b{border-left:4px solid var(--primary)}.card-g{border-left:4px solid var(--success)}.card-w{border-left:4px solid var(--warning)}.card-p{border-left:4px solid var(--accent)}
+.formula{background:rgba(0,0,0,.4);border-radius:12px;padding:18px;margin:14px 0;text-align:center;border:1px solid rgba(56,189,248,.15)}
+.img-c{text-align:center;margin:24px 0}
+.img-c img{max-width:100%;border-radius:14px;border:1px solid var(--gborder);box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.img-cap{text-align:center;font-size:.85rem;color:var(--muted);margin-top:8px;font-style:italic}
+.analogy{background:linear-gradient(135deg,rgba(244,114,182,.05),rgba(129,140,248,.05));border:1px solid rgba(244,114,182,.2);border-radius:12px;padding:14px 18px;margin:14px 0}
+.analogy::before{content:'💡 ';font-weight:800;color:var(--accent)}
+hr{border:none;border-top:1px solid var(--gborder);margin:45px 0}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.2)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:.95rem}
+th{background:rgba(56,189,248,.1);color:var(--primary);padding:10px;text-align:left;border:1px solid var(--gborder)}
+td{padding:10px;border:1px solid var(--gborder)}
+
+/* Animation container */
+.anim-box{background:linear-gradient(135deg,rgba(0,0,0,.5),rgba(10,14,26,.8));border:1px solid rgba(56,189,248,.15);border-radius:16px;padding:24px;margin:20px 0;position:relative;overflow:hidden}
+.anim-title{font-weight:800;color:var(--primary);font-size:1.1rem;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.anim-title::before{content:'🎬';font-size:1.2rem}
+.btn-row{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+.btn{padding:8px 20px;border-radius:10px;border:1px solid rgba(56,189,248,.3);background:rgba(56,189,248,.08);color:var(--primary);font-weight:700;cursor:pointer;font-size:.9rem;font-family:inherit;transition:.3s}
+.btn:hover{background:rgba(56,189,248,.2);transform:translateY(-1px)}
+.btn.active{background:rgba(56,189,248,.25);box-shadow:0 0 15px rgba(56,189,248,.2)}
+.btn-accent{border-color:rgba(244,114,182,.3);background:rgba(244,114,182,.08);color:var(--accent)}
+.btn-accent:hover{background:rgba(244,114,182,.2)}
+.step-indicator{display:flex;gap:6px;margin:10px 0;align-items:center}
+.step-dot{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.1);transition:.3s}
+.step-dot.done{background:var(--success)}.step-dot.current{background:var(--primary);box-shadow:0 0 10px var(--primary)}
+.step-label{font-size:.85rem;color:var(--muted);margin-left:8px}
+
+/* QKV Animation */
+#qkv-canvas{width:100%;height:580px;border-radius:12px;background:rgba(0,0,0,.3)}
+.qkv-desc{font-size:.95rem;color:var(--text);margin-top:10px;min-height:50px;padding:10px;background:rgba(0,0,0,.2);border-radius:8px}
+
+/* LayerNorm Animation */
+.ln-container{display:flex;gap:20px;align-items:flex-end;justify-content:center;height:200px;padding:10px}
+.ln-bar{width:28px;border-radius:6px 6px 0 0;transition:height .8s ease,background .8s ease;position:relative}
+.ln-bar-label{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:.7rem;color:var(--muted);white-space:nowrap}
+.ln-stats{text-align:center;font-size:.9rem;color:var(--muted);margin-top:8px}
+
+/* FFN Animation */
+.ffn-visual{display:flex;align-items:center;justify-content:center;gap:8px;padding:20px;min-height:260px;position:relative}
+.neuron-col{display:flex;flex-direction:column;gap:3px;align-items:center;transition:.5s}
+.neuron{width:10px;height:10px;border-radius:50%;transition:all .5s ease;opacity:.3}
+.neuron.active{opacity:1;box-shadow:0 0 6px currentColor}
+.ffn-label{font-size:.8rem;color:var(--muted);text-align:center;margin-top:6px;font-weight:600}
+.ffn-arrow{font-size:1.5rem;color:rgba(255,255,255,.15);margin:0 2px}
+
+/* Positional Encoding */
+#pe-canvas{width:100%;height:200px;border-radius:12px;background:rgba(0,0,0,.3)}
+
+/* Forward Prop */
+.fp-track{position:relative;height:520px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:10px 0}
+.fp-layer{padding:8px 24px;border-radius:10px;border:1px solid;text-align:center;font-weight:600;font-size:.85rem;min-width:200px;transition:all .5s ease;opacity:.4}
+.fp-layer.lit{opacity:1;box-shadow:0 0 20px rgba(56,189,248,.3)}
+.fp-arrow{color:rgba(255,255,255,.1);font-size:1rem;transition:.3s}
+.fp-arrow.lit{color:var(--primary)}
+.fp-particle{position:absolute;width:12px;height:12px;border-radius:50%;background:var(--primary);box-shadow:0 0 15px var(--primary);pointer-events:none;z-index:10;display:none}
+</style>
+</head>
+<body>
+<a href="javascript:void(0)" class="back" onclick="window.close(); window.location.href='presentation.html';">← 返回演示文稿</a>
+<div class="container">
+<h1>Transformer 原理详解</h1>
+<div class="sub">交互式动画教学 — 点击播放，直观理解每一步</div>
+
+<!-- ARCHITECTURE -->
+<div class="img-c">
+<img src="image.png" alt="Transformer Architecture" style="max-width:480px;background:white;padding:10px;border-radius:16px">
+<div class="img-cap">Figure 1: Transformer 完整架构 — "Attention Is All You Need" (Vaswani et al., 2017)</div>
+</div>
+<div class="card card-b"><p style="margin:0"><b>上图是 Transformer 的全貌。</b>左半部分是 <b style="color:var(--primary)">编码器</b>，右半部分是 <b style="color:var(--accent)">解码器</b>。核心创新：<b>完全抛弃循环结构，仅靠注意力机制处理序列。</b></p></div>
+
+<hr>
+
+<!-- ========== SECTION 1: QKV ANIMATION ========== -->
+<h2 id="sec-attention">一、自注意力机制 — QKV 全流程动画</h2>
+<p>自注意力让序列中的<b>每个词直接关注所有其他词</b>。通过 Q（查询）、K（键）、V（值）三个矩阵实现。</p>
+
+<div class="formula"><span id="f-attn"></span></div>
+
+<div class="anim-box">
+<div class="anim-title">QKV 注意力计算全过程</div>
+<div class="step-indicator" id="qkv-steps"></div>
+<canvas id="qkv-canvas"></canvas>
+<div class="qkv-desc" id="qkv-desc">点击"开始"逐步观看注意力计算的完整过程</div>
+<div class="btn-row">
+<button class="btn" onclick="qkvPrev()">⬅ 上一步</button>
+<button class="btn active" onclick="qkvNext()">下一步 ➡</button>
+<button class="btn btn-accent" onclick="qkvReset()">🔄 重置</button>
+</div>
+</div>
+
+<table>
+<tr><th>名称</th><th>角色</th><th>类比</th></tr>
+<tr><td style="color:var(--accent);font-weight:700">Q (Query)</td><td>提问者</td><td>"我需要什么信息？"</td></tr>
+<tr><td style="color:var(--primary);font-weight:700">K (Key)</td><td>索引标签</td><td>"我能提供什么线索？"</td></tr>
+<tr><td style="color:var(--success);font-weight:700">V (Value)</td><td>实际内容</td><td>"这是我的真实信息"</td></tr>
+</table>
+
+<hr>
+
+<!-- ========== SECTION 2: CAUSAL MASK ========== -->
+<h2 id="sec-mask">二、因果掩码（Causal Mask）</h2>
+<p>GPT 不能偷看未来的词。因果掩码<b>遮住上三角</b>，确保每个词只能看到自己和前面的词。</p>
+
+<div class="anim-box">
+<div class="anim-title">因果掩码动画：句子 "我 爱 小 猫"</div>
+<canvas id="mask-canvas" style="width:100%;height:340px;border-radius:12px;background:rgba(0,0,0,.3)"></canvas>
+<div class="qkv-desc" id="mask-desc">点击按钮逐步观看掩码如何工作</div>
+<div class="btn-row" style="justify-content:center">
+<button class="btn" onclick="maskStep(1)">① 注意力分数</button>
+<button class="btn" onclick="maskStep(2)">② 应用掩码</button>
+<button class="btn" onclick="maskStep(3)">③ Softmax</button>
+<button class="btn btn-accent" onclick="maskStep(0)">🔄 重置</button>
+</div>
+</div>
+
+<hr>
+
+<!-- ========== SECTION 2: LAYER NORM ========== -->
+<h2 id="sec-layernorm">三、层归一化（Layer Normalization）</h2>
+<p>让数据分布稳定，防止数值"飘走"。对每个 token 的 768 维向量做标准化：</p>
+<div class="formula"><span id="f-ln"></span></div>
+
+<div class="anim-box">
+<div class="anim-title">LayerNorm 归一化过程</div>
+<div class="ln-container" id="ln-bars"></div>
+<div class="ln-stats" id="ln-stats">原始数据：均值和方差各不相同</div>
+<div class="btn-row">
+<button class="btn" onclick="lnAnimate()">▶ 归一化！</button>
+<button class="btn btn-accent" onclick="lnReset()">🔄 重置</button>
+</div>
+</div>
+
+<hr>
+
+<!-- ========== SECTION 3: FFN ========== -->
+<h2 id="sec-ffn">四、前馈网络（FFN）— 扩展再压缩</h2>
+<p>两个线性层 + GELU，先<b>扩展 4 倍</b>再<b>压缩</b>：</p>
+<div class="formula"><span id="f-ffn"></span></div>
+
+<div class="anim-box">
+<div class="anim-title">FFN 数值变换过程（看具体数字如何流动）</div>
+<canvas id="ffn-canvas" style="width:100%;height:300px;border-radius:12px;background:rgba(0,0,0,.3)"></canvas>
+<div class="qkv-desc" id="ffn-desc">用一个 4 维向量演示 FFN 的扩展-激活-压缩过程</div>
+<div class="btn-row">
+<button class="btn" onclick="ffnStep(1)">① 输入向量</button>
+<button class="btn" onclick="ffnStep(2)">② W₁ 扩展 ×4</button>
+<button class="btn" onclick="ffnStep(3)">③ GELU 激活</button>
+<button class="btn" onclick="ffnStep(4)">④ W₂ 压缩</button>
+<button class="btn btn-accent" onclick="ffnStep(0)">🔄 重置</button>
+</div>
+</div>
+
+<hr>
+
+<!-- ========== SECTION 4: POSITIONAL ENCODING ========== -->
+<h2 id="sec-pe">五、位置编码（Positional Encoding）</h2>
+<p>注意力机制不关心顺序——"猫吃鱼"和"鱼吃猫"在它看来一样！位置编码注入位置信息：</p>
+<div class="formula"><span id="f-pe"></span></div>
+
+<div class="anim-box">
+<div class="anim-title">为什么需要位置编码？"鲸鱼是帅哥" vs "帅哥是鲸鱼"</div>
+<canvas id="pe-canvas" style="width:100%;height:300px;border-radius:12px;background:rgba(0,0,0,.3)"></canvas>
+<div class="qkv-desc" id="pe-desc">不加位置编码 → 两句话的向量完全一样！模型分不清谁是谁</div>
+<div class="btn-row">
+<button class="btn" onclick="peStep(1)">① 无位置编码</button>
+<button class="btn" onclick="peStep(2)">② 加位置编码</button>
+<button class="btn btn-accent" onclick="peStep(0)">🔄 重置</button>
+</div>
+</div>
+
+<hr>
+
+<!-- ========== SECTION 5: FORWARD PROP ========== -->
+<h2 id="sec-fp">六、前向传播全流程（带具体数值）</h2>
+<p>一个 token 从输入到输出，依次流经所有模块：</p>
+
+<div class="anim-box">
+<div class="anim-title">Token "鲸鱼" 的完整数据流（每步显示真实数值）</div>
+<div id="fp-flow"></div>
+<div class="btn-row">
+<select id="fp-speed" class="btn" style="background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.1);color:var(--primary);margin-right:10px;font-size:0.95rem;padding:8px 12px;cursor:pointer" onchange="fpSpeedChange()">
+<option value="1200" selected>正常速 (1.2s/步)</option>
+<option value="3000">较慢 (3.0s/步)</option>
+<option value="5000">极慢 (5.0s/步)</option>
+<option value="0">手动控制</option>
+</select>
+<button class="btn" id="fp-btn-play" onclick="fpAnimate()">▶ 自动播放</button>
+<button class="btn" id="fp-btn-next" onclick="fpNextStep()" style="display:none;margin-right:10px;background:rgba(56,189,248,0.15)">⏭ 下一步</button>
+<button class="btn btn-accent" onclick="fpReset()">🔄 重置</button>
+</div>
+</div>
+
+<hr>
+
+<!-- SUMMARY -->
+<h2>七、全景总结</h2>
+<div class="card card-g" style="padding:28px">
+<div style="font-weight:900;color:var(--success);font-size:1.2rem;margin-bottom:10px">Transformer 核心构件速查表</div>
+<table>
+<tr><th>模块</th><th>作用</th><th>一句话</th></tr>
+<tr><td style="color:var(--accent);font-weight:700">自注意力</td><td>信息交流</td><td>每个词问所有词："你和我相关吗？"</td></tr>
+<tr><td style="color:var(--warning);font-weight:700">FFN</td><td>独立思考</td><td>每个词消化交流后的信息</td></tr>
+<tr><td style="color:var(--success);font-weight:700">残差连接</td><td>保底</td><td>确保原始信息不丢</td></tr>
+<tr><td style="color:var(--primary);font-weight:700">层归一化</td><td>稳定</td><td>防止数值爆炸或消失</td></tr>
+<tr><td style="color:var(--danger);font-weight:700">因果掩码</td><td>限制</td><td>生成时不偷看未来</td></tr>
+<tr><td style="color:var(--secondary);font-weight:700">位置编码</td><td>定位</td><td>告诉模型每个词在第几位</td></tr>
+</table>
+</div>
+
+<div style="text-align:center;margin-top:40px">
+<a href="javascript:void(0)" onclick="window.close(); window.location.href='presentation.html';" style="text-decoration:none">
+<button class="btn" style="padding:14px 36px;font-size:1.2rem;background:linear-gradient(135deg,var(--secondary),var(--accent));color:white;border:none;border-radius:14px;font-weight:800;letter-spacing:1px" onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 10px 30px rgba(129,140,248,.4)'" onmouseout="this.style.transform='';this.style.boxShadow=''">← 返回演示文稿</button>
+</a>
+</div>
+</div>
+
+<script>
+// ============= KaTeX Formulas =============
+document.addEventListener('DOMContentLoaded',()=>{
+katex.render('\\text{Attention}(Q,K,V)=\\text{softmax}\\!\\left(\\frac{QK^T}{\\sqrt{d_k}}\\right)V',document.getElementById('f-attn'),{displayMode:true});
+katex.render('\\text{LN}(x)=\\gamma\\cdot\\frac{x-\\mu}{\\sqrt{\\sigma^2+\\epsilon}}+\\beta',document.getElementById('f-ln'),{displayMode:true});
+katex.render('\\text{FFN}(x)=\\text{GELU}(xW_1+b_1)\\,W_2+b_2',document.getElementById('f-ffn'),{displayMode:true});
+katex.render('PE_{(pos,2i)}=\\sin\\!\\left(\\frac{pos}{10000^{2i/d}}\\right),\\quad PE_{(pos,2i+1)}=\\cos\\!\\left(\\frac{pos}{10000^{2i/d}}\\right)',document.getElementById('f-pe'),{displayMode:true});
+initQKV(); initLN(); initMask(); initFFN(); initPE(); initFP();
+});
+
+// ============= 1. QKV ATTENTION ANIMATION =============
+let qkvStep=0;
+let qkvLastTick=0;
+const qkvStepCount=7;
+const qkvDescriptions=[
+"Step 0/6：三个输入 token「鲸鱼」「是」「帅哥」，每个用一个 3 维向量表示",
+"Step 1/6：每个输入向量分别乘以 W_Q、W_K、W_V 三个矩阵，得到 Q、K、V",
+"Step 2/6：Q × Kᵀ — 计算每对 token 之间的相似度（注意力分数）",
+"Step 3/6：除以 √d_k 缩放，防止点积过大导致 softmax 梯度消失",
+"Step 4/6：因果掩码！上三角设为 -∞（红色），确保不偷看未来的词",
+"Step 5/6：Softmax 归一化 — 每行变成概率分布（总和 = 1）",
+"Step 6/6：用注意力权重对 V 加权求和 → 得到最终输出！每个词融合了相关词的信息"
+];
+function initQKV(){
+const c=document.getElementById('qkv-steps');
+for(let i=0;i<qkvStepCount;i++){const d=document.createElement('div');d.className='step-dot'+(i===0?' current':'');c.appendChild(d);}
+qkvLastTick=Date.now();
+drawQKV();
+}
+function qkvNext(){if(qkvStep<qkvStepCount-1){qkvStep++;updateQKV();}}
+function qkvPrev(){if(qkvStep>0){qkvStep--;updateQKV();}}
+function qkvReset(){qkvStep=0;updateQKV();}
+function updateQKV(){
+qkvLastTick=Date.now();
+document.querySelectorAll('#qkv-steps .step-dot').forEach((d,i)=>{d.className='step-dot'+(i<qkvStep?' done':i===qkvStep?' current':'');});
+document.getElementById('qkv-desc').textContent=qkvDescriptions[qkvStep];
+drawQKV();
+}
+function drawQKV(){
+const canvas=document.getElementById('qkv-canvas');
+if(!canvas)return;
+const ctx=canvas.getContext('2d');
+const dpr=window.devicePixelRatio||1;
+canvas.width=canvas.clientWidth*dpr;canvas.height=canvas.clientHeight*dpr;
+ctx.scale(dpr,dpr);
+const W=canvas.clientWidth,H=canvas.clientHeight;
+ctx.clearRect(0,0,W,H);
+ctx.textAlign='center';ctx.textBaseline='middle';
+
+// Animation state
+const elapsed = Date.now() - qkvLastTick;
+const cellsToShow = Math.floor(elapsed / 150); // 150ms per cell
+let needsRaf = false;
+
+const tokens=['鲸鱼','是','帅哥'];
+const colors=['#f472b6','#38bdf8','#10b981'];
+const vecs=[[0.8,0.2,0.5],[0.3,0.9,0.1],[0.6,0.4,0.7]];
+const tx=[W*0.18,W*0.46,W*0.74];
+const ty=45;
+
+// Draw input tokens
+tokens.forEach((t,i)=>{
+ctx.fillStyle=colors[i];ctx.font='bold 18px Noto Sans SC';ctx.fillText(t,tx[i],ty);
+ctx.font='12px Inter';ctx.fillStyle='#94a3b8';
+ctx.fillText(`[${vecs[i].join(', ')}]`,tx[i],ty+22);
+});
+
+if(qkvStep>=1){
+// QKV arrows animation
+const showArrows = qkvStep > 1 || elapsed > 300;
+const qc='#f472b6',kc='#38bdf8',vc='#10b981';
+const qy=120,gap=26;
+['Q','K','V'].forEach((label,li)=>{
+const c2=[qc,kc,vc][li];
+tokens.forEach((t,i)=>{
+const cellIdx = i*3 + li;
+if(qkvStep > 1 || cellIdx <= cellsToShow) {
+ctx.fillStyle=c2;ctx.globalAlpha=.12;
+ctx.fillRect(tx[i]-50,qy+li*gap-10,100,22);
+ctx.globalAlpha=1;ctx.fillStyle=c2;ctx.font='bold 12px Inter';
+const vals=vecs[i].map(v=>(v*(li+1)*0.5).toFixed(1));
+ctx.fillText(`${label}=[${vals.join(',')}]`,tx[i],qy+li*gap);
+}
+});
+ctx.fillStyle=c2;ctx.font='bold 15px Inter';
+if(qkvStep > 1 || elapsed > 1350) ctx.fillText(label,W*0.95,qy+li*gap);
+});
+if(showArrows) {
+ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;
+tokens.forEach((t,i)=>{
+ctx.beginPath();ctx.moveTo(tx[i],ty+32);ctx.lineTo(tx[i],qy-14);ctx.stroke();
+drawArrow(ctx,tx[i],qy-14);
+});
+}
+if(qkvStep === 1 && cellsToShow < 9) needsRaf = true;
+}
+
+if(qkvStep>=2){
+const my=235,ms=36,mx=W*0.12;
+ctx.textAlign='right';
+ctx.font='italic bold 15px "Times New Roman", serif';ctx.fillStyle='#94a3b8';
+ctx.fillText('Q × Kᵀ =',mx+20,my+ms+10);
+ctx.textAlign='center';
+const scores=[[2.1,0.8,1.5],[0.9,3.2,0.6],[1.3,0.7,2.8]];
+tokens.forEach((t,i)=>{ctx.fillStyle=colors[i];ctx.font='bold 12px Noto Sans SC';ctx.fillText(t,mx+60+i*ms,my-8);ctx.fillText(t,mx+35,my+10+i*ms);});
+scores.forEach((row,i)=>row.forEach((v,j)=>{
+const cellIdx = i*3 + j;
+if (qkvStep > 2 || cellIdx <= cellsToShow) {
+const int=v/3.2;
+ctx.fillStyle=`rgba(56,189,248,${int*0.45})`;
+ctx.fillRect(mx+45+j*ms-15,my+i*ms-2,ms-3,ms-5);
+ctx.fillStyle='white';ctx.font='13px Inter';
+ctx.fillText(v.toFixed(1),mx+60+j*ms,my+10+i*ms);
+}
+}));
+if(qkvStep === 2 && cellsToShow < 9) needsRaf = true;
+}
+
+if(qkvStep>=3){
+const my=235,ms=36,mx2=W*0.55;
+ctx.textAlign='right';
+ctx.font='italic bold 15px "Times New Roman", serif';ctx.fillStyle='#f59e0b';
+ctx.fillText('÷ √dₖ →',mx2-5,my+ms+10);
+ctx.textAlign='center';
+const scaled=[[1.21,0.46,0.87],[0.52,1.85,0.35],[0.75,0.40,1.62]];
+scaled.forEach((row,i)=>row.forEach((v,j)=>{
+const cellIdx = i*3 + j;
+if (qkvStep > 3 || cellIdx <= cellsToShow) {
+const int=v/1.85;
+ctx.fillStyle=`rgba(245,158,11,${int*0.4})`;
+ctx.fillRect(mx2+10+j*ms-15,my+i*ms-2,ms-3,ms-5);
+ctx.fillStyle='white';ctx.font='12px Inter';
+ctx.fillText(v.toFixed(2),mx2+10+j*ms,my+10+i*ms);
+}
+}));
+if(qkvStep === 3 && cellsToShow < 9) needsRaf = true;
+}
+
+if(qkvStep>=4){
+const my2=370,ms=36,mx=W*0.12;
+ctx.textAlign='right';
+ctx.font='bold 14px Noto Sans SC';ctx.fillStyle='#94a3b8';
+ctx.fillText('掩码后:',mx+20,my2+ms+10);
+ctx.textAlign='center';
+const masked=[[1.21,-Infinity,-Infinity],[0.52,1.85,-Infinity],[0.75,0.40,1.62]];
+tokens.forEach((t,i)=>{ctx.fillStyle=colors[i];ctx.font='bold 12px Noto Sans SC';ctx.fillText(t,mx+60+i*ms,my2-8);});
+masked.forEach((row,i)=>row.forEach((v,j)=>{
+const cellIdx = i*3 + j;
+if (qkvStep > 4 || cellIdx <= cellsToShow) {
+if(v===-Infinity){
+ctx.fillStyle='rgba(239,68,68,0.25)';
+ctx.fillRect(mx+45+j*ms-15,my2+i*ms-2,ms-3,ms-5);
+ctx.fillStyle='#ef4444';ctx.font='bold 14px Inter';ctx.fillText('-∞',mx+60+j*ms,my2+10+i*ms);
+}else{
+ctx.fillStyle='rgba(56,189,248,0.2)';
+ctx.fillRect(mx+45+j*ms-15,my2+i*ms-2,ms-3,ms-5);
+ctx.fillStyle='white';ctx.font='12px Inter';ctx.fillText(v.toFixed(2),mx+60+j*ms,my2+10+i*ms);
+}
+}
+}));
+if(qkvStep === 4 && cellsToShow < 9) needsRaf = true;
+}
+
+if(qkvStep>=5){
+const my2=370,ms=36,mx2=W*0.55;
+ctx.textAlign='right';
+ctx.font='italic bold 15px "Times New Roman", serif';ctx.fillStyle='#818cf8';
+ctx.fillText('softmax →',mx2-5,my2+ms+10);
+ctx.textAlign='center';
+const sm=[[1.00,0.00,0.00],[0.21,0.79,0.00],[0.28,0.20,0.52]];
+sm.forEach((row,i)=>row.forEach((v,j)=>{
+const cellIdx = i*3 + j;
+if (qkvStep > 5 || cellIdx <= cellsToShow) {
+ctx.fillStyle=`rgba(129,140,248,${v*0.6})`;
+ctx.fillRect(mx2+10+j*ms-15,my2+i*ms-2,ms-3,ms-5);
+ctx.fillStyle=v>0?'white':'rgba(255,255,255,0.3)';ctx.font='bold 12px Inter';
+ctx.fillText(v.toFixed(2),mx2+10+j*ms,my2+10+i*ms);
+}
+}));
+if(qkvStep === 5 && cellsToShow < 9) needsRaf = true;
+}
+
+if(needsRaf) requestAnimationFrame(drawQKV);
+
+if(qkvStep>=6){
+ctx.font='bold 16px Inter';ctx.fillStyle=var_s('--success');
+ctx.fillText('✅ 输出 = Attention × V',W*0.5,H-25);
+const oy=H-60;
+tokens.forEach((t,i)=>{
+ctx.fillStyle=colors[i];ctx.globalAlpha=.12;
+ctx.fillRect(tx[i]-55,oy-14,110,24);
+ctx.globalAlpha=1;ctx.font='bold 13px Inter';
+ctx.fillStyle=colors[i];
+const o=['[0.68,0.37,0.52]','[0.31,0.86,0.15]','[0.54,0.44,0.61]'];
+ctx.fillText(o[i],tx[i],oy);
+});
+}
+}
+function var_s(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim();}
+function drawArrow(ctx,x,y){ctx.beginPath();ctx.moveTo(x-4,y-6);ctx.lineTo(x,y);ctx.lineTo(x+4,y-6);ctx.strokeStyle='rgba(255,255,255,.3)';ctx.stroke();}
+
+// ============= 2. LAYER NORM ANIMATION =============
+let lnOriginal=[];
+function initLN(){
+const c=document.getElementById('ln-bars');c.innerHTML='';
+lnOriginal=Array.from({length:12},()=>Math.random()*160-40);
+lnOriginal.forEach((v,i)=>{
+const bar=document.createElement('div');
+bar.className='ln-bar';
+const h=Math.abs(v)+20;
+bar.style.height=h+'px';
+bar.style.background=v>=0?'rgba(56,189,248,0.5)':'rgba(239,68,68,0.5)';
+const lbl=document.createElement('div');lbl.className='ln-bar-label';lbl.textContent=v.toFixed(0);
+bar.appendChild(lbl);c.appendChild(bar);
+});
+const mean=lnOriginal.reduce((a,b)=>a+b)/lnOriginal.length;
+const std=Math.sqrt(lnOriginal.reduce((a,b)=>a+(b-mean)**2,0)/lnOriginal.length);
+document.getElementById('ln-stats').textContent=`原始数据：μ=${mean.toFixed(1)}, σ=${std.toFixed(1)}`;
+}
+function lnAnimate(){
+const bars=document.querySelectorAll('#ln-bars .ln-bar');
+const mean=lnOriginal.reduce((a,b)=>a+b)/lnOriginal.length;
+const std=Math.sqrt(lnOriginal.reduce((a,b)=>a+(b-mean)**2,0)/lnOriginal.length);
+const normed=lnOriginal.map(v=>(v-mean)/(std+1e-5));
+bars.forEach((bar,i)=>{
+const v=normed[i];
+const h=Math.abs(v)*60+10;
+bar.style.height=h+'px';
+bar.style.background=v>=0?'rgba(56,189,248,0.7)':'rgba(129,140,248,0.7)';
+bar.querySelector('.ln-bar-label').textContent=v.toFixed(2);
+});
+document.getElementById('ln-stats').innerHTML=`<b style="color:var(--success)">✅ 归一化后：μ≈0, σ≈1</b> — 分布变稳定了！`;
+}
+function lnReset(){initLN();}
+
+// ============= MASK ANIMATION =============
+let maskState=0;
+function initMask(){maskState=0;drawMask();}
+function maskStep(s){maskState=s;drawMask();
+const descs=['点击按钮逐步观看掩码如何工作','① 每对词之间计算注意力分数（Q×Kᵀ），数字越大越相关','② 上三角设为 -∞（红色）！每个词只能看到自己和前面的词，不能偷看未来','③ Softmax：每行变成概率（总和=1），-∞ 变成 0，注意力集中在可见的词上'];
+document.getElementById('mask-desc').textContent=descs[s];
+}
+function drawMask(){
+const c=document.getElementById('mask-canvas'),ctx=c.getContext('2d');
+const dpr=window.devicePixelRatio||1;c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr;ctx.scale(dpr,dpr);
+const W=c.clientWidth,H=c.clientHeight;ctx.clearRect(0,0,W,H);
+const tk=['鲸鱼','是','大','帅哥'],cl=['#f472b6','#38bdf8','#f59e0b','#10b981'];
+const raw=[[2.1,0.5,0.3,0.1],[0.8,2.5,0.4,0.2],[0.6,0.9,2.3,0.7],[0.4,0.3,0.8,2.0]];
+const sm=[[1,0,0,0],[.31,.69,0,0],[.15,.22,.63,0],[.12,.09,.18,.61]];
+const sz=56,ox=(W-4*sz-40)/2+20,oy=50;
+ctx.font='bold 15px Noto Sans SC';ctx.textAlign='center';ctx.textBaseline='middle';
+tk.forEach((t,i)=>{ctx.fillStyle=cl[i];ctx.fillText(t,ox+i*sz+sz/2,oy-15);ctx.fillText(t,ox-20,oy+i*sz+sz/2);});
+ctx.font='bold 14px Inter';
+for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+const x=ox+j*sz,y=oy+i*sz;
+if(maskState===0){ctx.fillStyle='rgba(255,255,255,.05)';ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='#555';ctx.fillText('?',x+sz/2,y+sz/2);}
+else if(maskState===1){const v=raw[i][j],int=v/2.5;ctx.fillStyle=`rgba(56,189,248,${int*.4})`;ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='white';ctx.fillText(v.toFixed(1),x+sz/2,y+sz/2);}
+else if(maskState===2){if(j>i){ctx.fillStyle='rgba(239,68,68,.3)';ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='#ef4444';ctx.font='bold 16px Inter';ctx.fillText('-∞',x+sz/2,y+sz/2);ctx.font='bold 14px Inter';}else{const v=raw[i][j],int=v/2.5;ctx.fillStyle=`rgba(56,189,248,${int*.4})`;ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='white';ctx.fillText(v.toFixed(1),x+sz/2,y+sz/2);}}
+else{const v=sm[i][j];if(j>i){ctx.fillStyle='rgba(255,255,255,.03)';ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='rgba(255,255,255,.2)';ctx.fillText('0',x+sz/2,y+sz/2);}else{ctx.fillStyle=`rgba(129,140,248,${v*.8})`;ctx.fillRect(x,y,sz-2,sz-2);ctx.fillStyle='white';ctx.fillText(v.toFixed(2),x+sz/2,y+sz/2);}}
+}
+if(maskState>=2){ctx.fillStyle='#ef4444';ctx.font='bold 13px Noto Sans SC';ctx.fillText('🚫 不能偷看未来！',W/2,H-20);}
+if(maskState===3){ctx.fillStyle='#818cf8';ctx.font='bold 13px Noto Sans SC';ctx.fillText('✅ 每行概率之和 = 1',W/2,H-20);}
+}
+
+// ============= FFN WITH NUMBERS =============
+let ffnState=0;
+function initFFN(){ffnState=0;drawFFN();}
+function ffnStep(s){ffnState=s;drawFFN();
+const d=['用一个 4 维向量演示 FFN 的扩展-激活-压缩过程','① 输入：一个 4 维向量 [0.5, -0.3, 0.8, 0.1]','② 乘以 W₁ 扩展到 8 维（×2 倍，实际是 ×4）','③ GELU 激活：正值几乎不变，负值被压缩到接近 0','④ 乘以 W₂ 压缩回 4 维，得到变换后的输出'];
+document.getElementById('ffn-desc').textContent=d[s];
+}
+function drawFFN(){
+const c=document.getElementById('ffn-canvas'),ctx=c.getContext('2d');
+const dpr=window.devicePixelRatio||1;c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr;ctx.scale(dpr,dpr);
+const W=c.clientWidth,H=c.clientHeight;ctx.clearRect(0,0,W,H);
+const inp=[0.5,-0.3,0.8,0.1];
+const exp=[1.2,-0.7,2.1,0.4,-0.5,1.8,0.3,-1.1];
+const gel=[1.16,-0.12,2.08,0.34,-0.08,1.74,0.26,-0.13];
+const out=[0.72,-0.18,0.93,0.35];
+const cols=[{v:inp,l:'输入 (4d)',c:'#38bdf8',x:.08},{v:exp,l:'W₁ 扩展 (8d)',c:'#f59e0b',x:.32},{v:gel,l:'GELU (8d)',c:'#f472b6',x:.56},{v:out,l:'W₂ 压缩 (4d)',c:'#10b981',x:.80}];
+const stages=[0,1,2,3,4];
+cols.forEach((col,ci)=>{
+if(ffnState===0||ci>=ffnState) {if(ffnState===0&&ci>0)return;if(ffnState>0&&ci>=ffnState)return;}
+const cx=W*col.x,bw=18,gap=4;const startY=H/2-(col.v.length*(bw+gap))/2;
+ctx.fillStyle=col.c;ctx.font='bold 12px Inter';ctx.textAlign='center';ctx.fillText(col.l,cx,25);
+col.v.forEach((v,vi)=>{
+const y=startY+vi*(bw+gap);const barW=Math.abs(v)*40;
+ctx.fillStyle=v>=0?col.c+'99':'#ef444499';
+ctx.fillRect(cx-barW/2,y,barW,bw);
+ctx.fillStyle='white';ctx.font='bold 11px Inter';ctx.textAlign='center';
+ctx.fillText(v.toFixed(2),cx,y+bw/2+4);
+});
+if(ci<ffnState-1&&ci<3){ctx.strokeStyle='rgba(255,255,255,.15)';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+ctx.beginPath();ctx.moveTo(cx+50,H/2);ctx.lineTo(W*cols[ci+1].x-50,H/2);ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle='rgba(255,255,255,.4)';ctx.font='bold 16px Inter';ctx.fillText('→',(cx+W*cols[ci+1].x)/2,H/2+5);}
+});
+}
+
+// ============= PE: INTUITIVE COMPARISON =============
+let peState=0;
+function initPE(){peState=0;drawPE();}
+function peStep(s){peState=s;drawPE();
+const d=['没有位置编码时，模型无法区分语序','① 无位置编码：\"鲸鱼是帅哥\" 和 \"帅哥是鲸鱼\" 的向量集合完全相同！','② 加位置编码后：相同的词在不同位置有不同的最终向量，模型能区分了！'];
+document.getElementById('pe-desc').textContent=d[s];
+}
+function drawPE(){
+const c=document.getElementById('pe-canvas'),ctx=c.getContext('2d');
+const dpr=window.devicePixelRatio||1;c.width=c.clientWidth*dpr;c.height=c.clientHeight*dpr;ctx.scale(dpr,dpr);
+const W=c.clientWidth,H=c.clientHeight;ctx.clearRect(0,0,W,H);
+const s1=['鲸鱼','是','帅哥'],s2=['帅哥','是','鲸鱼'];
+const te={'鲸鱼':[0.8,0.2],'是':[0.5,0.7],'帅哥':[0.3,0.9]};
+const pe=[[0.1,0.0],[0.0,0.1],[-0.1,0.1]];
+const lx=W*.25,rx=W*.75,ty=45;
+ctx.font='bold 16px Noto Sans SC';ctx.textAlign='center';
+ctx.fillStyle='#f472b6';ctx.fillText('"鲸鱼 是 帅哥"',lx,ty);
+ctx.fillStyle='#38bdf8';ctx.fillText('"帅哥 是 鲸鱼"',rx,ty);
+const drawSentence=(tokens,cx,startY)=>{
+tokens.forEach((t,i)=>{
+const y=startY+i*70;
+const tv=te[t];
+ctx.fillStyle='rgba(255,255,255,.06)';
+const bw=200;ctx.fillRect(cx-bw/2,y,bw,55);ctx.strokeStyle='rgba(255,255,255,.1)';ctx.strokeRect(cx-bw/2,y,bw,55);
+ctx.fillStyle='#e2e8f0';ctx.font='bold 14px Noto Sans SC';ctx.fillText(t,cx-70,y+18);
+ctx.font='12px Inter';ctx.fillStyle='#94a3b8';
+if(peState===0||peState===1){ctx.fillText(`[${tv[0]}, ${tv[1]}]`,cx+20,y+18);
+if(peState===1){ctx.fillStyle='rgba(239,68,68,.6)';ctx.font='bold 11px Inter';ctx.fillText('← 完全相同!',cx+20,y+42);}}
+else{const fv=[tv[0]+pe[i][0],tv[1]+pe[i][1]];
+ctx.fillStyle='#94a3b8';ctx.fillText(`词:[${tv[0]},${tv[1]}]`,cx-15,y+18);
+ctx.fillStyle='#10b981';ctx.fillText(`+位置${i}:[${pe[i][0]},${pe[i][1]}]`,cx-5,y+34);
+ctx.fillStyle='#f59e0b';ctx.font='bold 12px Inter';ctx.fillText(`= [${fv[0].toFixed(1)},${fv[1].toFixed(1)}]`,cx+20,y+50);}
+});
+};
+drawSentence(s1,lx,ty+20);drawSentence(s2,rx,ty+20);
+if(peState===1){ctx.fillStyle='#ef4444';ctx.font='bold 14px Noto Sans SC';ctx.fillText('❌ 两句话的向量集合完全一样！分不清主宾',W/2,H-15);}
+if(peState===2){ctx.fillStyle='#10b981';ctx.font='bold 14px Noto Sans SC';ctx.fillText('✅ 位置不同 → 向量不同 → 模型能区分语序了！',W/2,H-15);}
+}
+
+// ============= FP WITH CONCRETE VALUES — ENHANCED =============
+function renderMixedLatex(str){
+  return str.replace(/\$([^\$]+)\$/g, (match, p1) => {
+    return katex.renderToString(p1, {throwOnError:false});
+  });
+}
+const fpSteps=[
+{icon:'📝',name:'输入 Token',detail:'“鲸鱼” → Token ID: 29483',color:'#f472b6',vals:'ID = 29483',calcMixed:'查询词汇表 $\\rightarrow$ 找到“鲸鱼”在第 29483 行'},
+{icon:'🔢',name:'Token Embedding',detail:'查表: W_emb[29483]',color:'#38bdf8',vals:'[0.12, -0.34, 0.56, 0.08, ..., -0.21]',calcMixed:'$W_{emb} \\in \\mathbb{R}^{50257\\times 768} \\rightarrow$ 提取第 29483 行 $\\rightarrow$ 768 维表示'},
+{icon:'📍',name:'+ Position Embedding',detail:'加上位置 0 的编码',color:'#818cf8',vals:'[0.13, -0.29, 0.54, 0.11, ..., -0.18]',calcMixed:'$\\mathbf{x} = \\text{tok\\_emb} + \\text{pos\\_emb}[0]$<br>逐维度相加: $0.12+0.01=0.13, -0.34+0.05=-0.29 \\dots$'},
+{icon:'⚖️',name:'LayerNorm #1',detail:'归一化：μ→0, σ→1',color:'#f59e0b',vals:'[0.45, -1.02, 1.23, 0.31, ..., -0.67]',calcMixed:'$\\mu = 0.02, \\quad \\sigma = 0.41$<br>$\\mathbf{x}_{norm} = \\frac{\\mathbf{x} - \\mu}{\\sigma} \\gamma + \\beta \\rightarrow$ 每个维度标准化'},
+{icon:'🔍',name:'Multi-Head Attention',detail:'12 个头并行做 QKV',color:'#f472b6',vals:'[0.38, -0.56, 0.89, 0.44, ..., -0.33]',calcMixed:'$Q=\\mathbf{x}W_Q, K=\\mathbf{x}W_K, V=\\mathbf{x}W_V$<br>$\\text{scores} = \\text{softmax}\\left(\\frac{QK^T}{\\sqrt{64}} + M\\right)V$<br>12 个头拼接 $\\rightarrow W_{out} \\rightarrow 768d$'},
+{icon:'➕',name:'+ 残差连接 #1',detail:'跳过连接: Attn输出 + 原始输入',color:'#94a3b8',vals:'[0.51, -0.85, 1.43, 0.55, ..., -0.51]',calcMixed:'$\\text{residual} = \\mathbf{x}_{original} + \\text{attn\\_output}$<br>确保原始信息不丢失，模型只需学习“变化量”'},
+{icon:'🧠',name:'FFN (768→3072→768)',detail:'GELU激活 + 扩展压缩',color:'#f59e0b',vals:'[0.67, -0.42, 1.15, 0.38, ..., -0.29]',calcMixed:'$\\mathbf{h} = \\text{GELU}(\\mathbf{x}W_1 + b_1) \\rightarrow 3072d$<br>$\\text{out} = \\mathbf{h}W_2 + b_2 \\rightarrow 768d$'},
+{icon:'➕',name:'+ 残差连接 #2',detail:'FFN输出 + Attention后输入',color:'#94a3b8',vals:'[1.18, -1.27, 2.58, 0.93, ..., -0.80]',calcMixed:'$\\text{residual} = \\mathbf{x}_{post\\_attn} + \\text{ffn\\_output}$<br>再次跳过连接，保底信息'},
+{icon:'🔁',name:'× 12 层 Block',detail:'重复以上步骤 12 次',color:'#818cf8',vals:'[2.31, -0.88, 1.76, 0.65, ..., 1.13]',calcMixed:'$\\text{Block}_1 \\rightarrow \\text{Block}_2 \\rightarrow \\dots \\rightarrow \\text{Block}_{12}$<br>每层重复: $\\text{LN} \\rightarrow \\text{Attn} \\rightarrow \\text{+Res} \\rightarrow \\text{LN} \\rightarrow \\text{FFN} \\rightarrow \\text{+Res}$'},
+{icon:'📊',name:'Final LayerNorm',detail:'最后一次归一化',color:'#38bdf8',vals:'[1.05, -0.40, 0.80, 0.30, ..., 0.51]',calcMixed:'经过 12 层后的向量再做一次 LayerNorm<br>稳定数值分布，为最后的线性层做准备'},
+{icon:'🎯',name:'Linear → Softmax',detail:'映射到 50257 词汇表',color:'#10b981',vals:'鲸鱼→0.03 漂亮→0.15 的→0.08 ... → 预测: “漂亮” (15%)',calcMixed:'$\\mathbf{logits} = \\mathbf{x} W_{emb}^T \\rightarrow 50257d$<br>$\\text{probs} = \\text{softmax}(\\mathbf{logits})$<br>$\\arg\\max \\rightarrow \\text{“漂亮” (token ID: 163)}$'}
+];
+let fpCur=0,fpTimer=null;
+function initFP(){fpCur=0;document.getElementById('fp-speed').value="1200";fpSpeedChange();renderFP();}
+function renderFP(){
+const c=document.getElementById('fp-flow');c.innerHTML='';
+fpSteps.forEach((s,i)=>{
+const isActive = i < fpCur;
+const isCurrent = i === fpCur - 1;
+const d=document.createElement('div');
+d.style.cssText=`display:flex;align-items:flex-start;gap:14px;padding:${isActive?'14px 16px':'8px 14px'};border-radius:12px;border:1px solid ${s.color}${isActive?'66':'22'};opacity:${isActive?1:.2};transition:all .8s cubic-bezier(.4,0,.2,1);${isActive?'background:'+s.color+'0d;box-shadow:0 0 20px '+s.color+'15':''}`;
+if(isCurrent)d.style.cssText+=`;border-color:${s.color};box-shadow:0 0 25px ${s.color}33,inset 0 0 30px ${s.color}08;transform:scale(1.02)`;
+let html=`<span style="font-size:1.4rem;min-width:28px;text-align:center;${isCurrent?'animation:pulse 1.5s infinite':'filter:grayscale('+(isActive?0:1)+')'}">${s.icon}</span>`;
+html+=`<div style="flex:1;min-width:0">`;
+html+=`<div style="font-weight:700;color:${s.color};font-size:.95rem">${s.name} <span style="font-weight:400;color:#94a3b8;font-size:.8rem">\u2014 ${s.detail}</span></div>`;
+if(isActive){
+html+=`<div style="font-family:'Inter',monospace;font-size:.78rem;color:#e2e8f0;margin-top:6px;background:rgba(0,0,0,.4);padding:6px 10px;border-radius:8px;border:1px solid ${s.color}22;overflow-x:auto;white-space:nowrap"><code>\ud83d\udce4 ${s.vals}</code></div>`;
+if(isCurrent&&s.calcMixed){
+html+=`<div style="margin-top:8px;padding:12px;background:linear-gradient(135deg,${s.color}08,${s.color}03);border-radius:8px;border-left:3px solid ${s.color};font-size:0.95rem;color:#cbd5e1;line-height:1.7;animation:fadeIn .6s ease;overflow-x:auto;">\ud83d\udcac ${renderMixedLatex(s.calcMixed)}</div>`;
+}}
+html+=`</div>`;
+d.innerHTML=html;
+c.appendChild(d);
+if(i<fpSteps.length-1){const a=document.createElement('div');a.style.cssText=`text-align:center;color:${isActive?s.color:'rgba(255,255,255,.06)'};font-size:.9rem;margin:3px 0;transition:color .8s`;a.innerHTML=isActive?'\u25bc':'\u00b7';c.appendChild(a);}
+});
+}
+function fpSpeedChange(){
+const spd=parseInt(document.getElementById('fp-speed').value);
+const btnPlay=document.getElementById('fp-btn-play');
+const btnNext=document.getElementById('fp-btn-next');
+if(spd===0){
+btnPlay.style.display='none';btnNext.style.display='inline-block';
+if(fpTimer){clearInterval(fpTimer);fpTimer=null;}
+}else{
+btnPlay.style.display='inline-block';btnNext.style.display='none';
+if(fpTimer){clearInterval(fpTimer);fpTimer=setInterval(fpTick,spd);}
+}
+}
+function fpNextStep(){
+fpCur++;renderFP();
+const items=document.getElementById('fp-flow').querySelectorAll(':scope > div');
+const idx=Math.min(fpCur*2-1,items.length-1);
+if(items[idx])items[idx].scrollIntoView({behavior:'smooth',block:'nearest'});
+if(fpCur>=fpSteps.length) document.getElementById('fp-btn-next').disabled=true;
+}
+function fpTick(){
+fpCur++;renderFP();
+const items=document.getElementById('fp-flow').querySelectorAll(':scope > div');
+const idx=Math.min(fpCur*2-1,items.length-1);
+if(items[idx])items[idx].scrollIntoView({behavior:'smooth',block:'nearest'});
+if(fpCur>=fpSteps.length){clearInterval(fpTimer);fpTimer=null;}
+}
+function fpAnimate(){
+const spd=parseInt(document.getElementById('fp-speed').value);
+if(spd===0) return; 
+if(fpCur>=fpSteps.length) fpCur=0;
+if(fpTimer){clearInterval(fpTimer);fpTimer=null;}
+if(fpCur===0) renderFP();
+fpTimer=setInterval(fpTick,spd);
+}
+function fpReset(){
+if(fpTimer){clearInterval(fpTimer);fpTimer=null;}
+fpCur=0;document.getElementById('fp-btn-next').disabled=false;
+renderFP();
+}
+</script>
+</body>
+</html>
